@@ -1,7 +1,7 @@
 # Frustum cull simulations and moving cameras
 
 When working on heavy simulations, sooner or later, it gets to the point where some degree optimization is needed. Maybe to squeeze in that extra bit of detail but [RAM is not enough]("in this economy, man..."), or simply because an iteration already takes 2 days.   
-More generally, we'd love things to go through the farm without someone from system (or production) yelling from across the studio. Or worse, our workstation going **`Fatal error: Segmentation fault`{.highlight-red-black}**.
+More generally, we'd love things to go through the farm without someone from system (or production) yelling from across the studio. Or worse, our workstation suddently going **`Fatal error: Segmentation fault`{.highlight-red-black}**.
 
 On top of clustering, a very common operation in these situations is **camera culling at simulation time**.^(1)^   
 Depending on the solver you're using, you might opt for a *toNDC-check* or a *volumesample-the-frustum* approach, you name it.  
