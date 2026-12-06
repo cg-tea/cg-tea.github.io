@@ -37,5 +37,6 @@ Hope you'll find something useful!
  
 ## Credits
 [Giacomo Balma](https://github.com/giac-b)
+[Flavio Tarantini](https://github.com/FlavioTarantini)
 
 Made with [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/)
