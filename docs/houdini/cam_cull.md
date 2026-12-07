@@ -1,15 +1,19 @@
 # Frustum cull simulations and moving cameras
 
+<video class="video-center-80" autoplay loop muted playsinline>
+    <source src="/assets/pages/hou_camcull/cam_cull_teaser.webm" type="video/webm">
+</video>
+
 When working on heavy simulations, sooner or later, it gets to the point where some degree optimization is needed. Maybe to squeeze in that extra bit of detail but [RAM is not enough]("in this economy, man..."), or simply because an iteration already takes 2 days.   
 More generally, we'd love things to go through the farm without someone from system (or production) yelling from across the studio. Or worse, our workstation suddently going **`Fatal error: Segmentation fault`{.highlight-red-black}**.
 
-On top of clustering, a very common operation in these situations is **camera culling at simulation time**.^(1)^   
-Depending on the solver you're using, you might opt for a *toNDC-check* or a *volumesample-the-frustum* approach, you name it.  
+Clustering, seed-wedging, you name it. But probably the most common technique in these situations is **camera culling at sim time**.^(1)^   
+Depending on the solver you're using, you might opt for a *toNDC-check* or a *volumesample-the-frustum* approach, whatever.  
 { .annotate }
 
 1. me coming at you like "here, have some of my latest discovery" *proceeds to show a glass of water*
 
-Unfortunately, camera culling in a solver doesn't really do well in those scenarios where the simulation must be computed in regions that are **currently NOT** framed by the camera, **but** that **will** eventually **be**. Those regions therefore cannot simply be culled, as this would prevent the simulated objects from being present when they are needed (*duh*:custom-emoji-bigbrain:{ .anim-pulse-big-brain }).
+Unfortunately, camera culling in a solver doesn't really do well in those scenarios where the simulation must be computed in regions that are **currently NOT** framed by the camera, **but** that **will** eventually **be**. Those areas therefore cannot simply be culled. (As this would prevent your very tall smoke plume from being there when needed... *duh*:custom-emoji-bigbrain:{ .anim-pulse-big-brain }).
 
 So how do we keep out-of-frustum stuff simming while still getting rid of it as soon as it leaves the camera?^(1)^ 
 { .annotate }
@@ -19,13 +23,13 @@ So how do we keep out-of-frustum stuff simming while still getting rid of it as 
 ## Houdini sample scene
 Here's a simple scene demonstrating the technique covered on this page. Please feel free to download and check it yourself.
 
-[:custom-houdini-badge: Hipfile Download](/assets/projectfiles/houdini/pyro_culling_trail.git_v001.hipnc "Not a virus, I swear, it goes to github. Designing a download button that doesn't look scammy is harder than I thought. Years of Softonic 'free downloads' ruined me."){.md-button .download-hipfile}
+[:custom-houdini-badge: Hipfile Download](/assets/projectfiles/houdini/pyro_culling_trail.git_v004.hiplc "Not a virus, I swear, it goes to github (PSA: always check links you're about to click by looking at the bottom-left corner of your browser). Designing a download button that doesn't look scammy is harder than I thought. Years of very legal 'free downloads' pop-ups ruined me."){.md-button .download-hipfile}
 
 That said, if you're down for some yapping (or downloads are blocked by your studio lol), keep reading.  
 Imagine having to work on something like this:^(1)^ 
 { .annotate }
 
-1.  damn boi, it looks like trash, lack of resolution is definitely the main issue here...
+1.  damn boi, it looks like trash, camera culling will fix this 100%...
 
 <video class="video-center-80" autoplay loop muted playsinline>
     <source src="/assets/pages/hou_camcull/final_shot.webm" type="video/webm">
@@ -44,11 +48,11 @@ As I said before, I'd like to camera cull my sims as soon as they're not needed 
 There are a few ways to achieve what we're looking for.  
 
 !!! example "Fedor's Take"
-    My dear deskmate, Fedor Koleganov, once showed me his approach to these kinds of situation.   
+    My dear deskmate, Fedor Koleganov, does the following:  
     Starting from the current frame, trail the camera frustum forward until the end of the shot range. Make a VDB out of it. Cache one for each frame. Then `volumesample` it at sim time: if the particle/voxel is outside, blast it/deactivate it > done!  
     Given a frame, trailing the camera frustum until the end of the shot returns an active area that covers everything that's going to be needed *"in the future"*, while excluding everything that's already *"gone"*. Pretty cool uh? 
 
-While Fedor's solution is valid, since 80% of my time in the studio consists of arguing with him, I tried to come up with a non-time-dependent version of it. That is to say, I want to load my culling grid only once, instead of having to load a different masking volume for each frame.  
+While Fedor's solution is valid, since 80% of my time in the studio consists of arguing with him, I tried to come up with a non-time-dependent version of it. That is to say, I want to only load my culling grid once, instead of having to load a different volume mask on each frame.  
 If you couldn't care less, then go with Fedor's approach^(1)^, otherwise keep scrolling to see how we get to this:
 {.annotate}
 
@@ -59,7 +63,7 @@ If you couldn't care less, then go with Fedor's approach^(1)^, otherwise keep sc
 </video>
 
 ???+ tip
-    And, if you're really into this, something more advanced, like occlusion culling and custom areas masking (always following the same *preroll-friendly* and *non-time-dependent* approach):
+    And, if you're really into this, we'll go over something more advanced, like occlusion culling and custom areas masking (always following the same *preroll-friendly* and *non-time-dependent* approach). All these are covered in the sample file.
 
     <video class="video-center-80" autoplay loop muted playsinline>
         <source src="/assets/pages/hou_camcull/cam_cull_occlusion.webm" type="video/webm">
@@ -68,7 +72,7 @@ If you couldn't care less, then go with Fedor's approach^(1)^, otherwise keep sc
 ## Camera frustum trail - `last_frame` utility volume
 
 This solution will also use a camera frustum volume trail.  
-To achieve a non-time-dependent version though, we're not going to use a 0-1 masking value. Instead, let's treat the volume as a utility grid where voxels store the *last frame* at which that portion of space was effectively "seen" by the camera. It's pretty straightforward:
+To achieve a non-time-dependent version though, we're not going to use a 0-1 masking value. Instead, we'll be treating the volume as a utility grid where voxels store the *last frame* at which that portion of space was effectively "seen" by the camera. It's pretty straightforward:
 
 - First, we generate a volume grid representing the camera frustum. The volume can be quite low-res as it will simply act as a mask.  
 We assign the whole volume a density value of `$F`.  
@@ -279,15 +283,28 @@ if(@Frame > last_frame) {
 
 ## Extra: more than just frustum based masking
 
-The cool thing about this utility volume is that we are not limited to the camera frustum. We can further customize the mask. We have two ways of doing so:
+The cool thing about building this volume mask is that we are not limited to the camera frustum. We can further customize the mask! Pretty much anything you can do boils down to 2 types of operations:
 
-1. **Protect certain regions**. This can be easily achieved by vdb-merging a custom volume (e.g. a box) with a i@last_frame that is high enough (e.g. `i@last_frame = 99999`) to prevent any object from being culled. Of course this can also be more sophisticated, for example protecting things only during the preroll (e.g. `i@last_frame = 1001`). 
+<video class="video-center-80" autoplay loop muted playsinline>
+    <source src="/assets/pages/hou_camcull/cam_cull_safe_area.webm" type="video/webm">
+</video>
 
-2. **Carve out certain regions**. This can be achieved by clipping away parts of the volume. (Remember, if no volume is found when sampling this results in culling!) For example you can use this to remove smoke that somehow got inside a collider^(1)^, or even behind it (say, dust rolling behind a building)!  
+- **Preserve a region**: can be easily achieved by vdb-merging a custom volume (e.g. a box) with a `last_frame` value higher than `$FEND` (e.g. `i@last_frame = 99999`). We can also set it up to preserve a portion of space during the preroll only, like in the green area in the gif above (e.g. `i@last_frame = 1001`). 
+ 
+
+<video class="video-center-80" autoplay loop muted playsinline>
+    <source src="/assets/pages/hou_camcull/cam_cull_occlusion.webm" type="video/webm">
+</video>
+
+- **Carve out a region**: can be achieved by clipping away parts of the volume. Remember: regions where the volume doesn't exist get automatically culled. For example you could do this to remove smoke that somehow got inside a collider^(1)^, or behind it (say, dust rolling behind a building)!  
 I'd recommend checking out `vdbocclusionmask`. Given a camera, it's a great tool that can help you compute regions of space that are occluded by an object.  
 When masking VDB areas, `vdbclip` is your friend, use the Mask VDB mode.
 { .annotate }
 
     1. Potentially allowing you to use a smaller Interior Band when generating your collision sdf.
 
-Both operations if needed, for example in case of animated colliders, can be performed on the frustum volume **before** the SOP solver. This will ensure that each frame gets the proper masking, the max-merging operation will take care of the rest!
+Both operations should be performed on the frustum volume **before** the SOP solver. This will ensure that each frame gets the proper masking, the max-merging operation will take care of the rest!
+
+## Credits
+Aight, that was a lot of yapping. Thank you for checking the article! Happy wizarding!  
+[Giacomo Balma](https://github.com/giac-b)  
